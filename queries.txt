@@ -1,0 +1,77 @@
+--Create a record
+INSERT INTO music_jobs(payload) Values
+ (
+     '{
+         "track_name": "See I Rise",
+         "stored_path": "uploads/seeirise.mp3",
+         "artist":       "Mr. Program",
+         "file_type":         "MP3",
+         "duration":         "04:28",
+         "file_size":         5242880
+     }'::jsonb
+   );
+
+
+-- specific record
+SELECT public_id, progress, created_at, updated_at 
+  FROM music_jobs
+  WHERE payload->>'track_name' = 'See I Rise' AND status='pending';
+
+-- update record
+UPDATE music_jobs
+SET
+    progress = 25,
+    result   = result || '{"normalized_path": "Normalize Complete"}'::jsonb
+WHERE payload->>'track_name' = 'See I Rise';
+
+-- stuck records
+SELECT
+    public_id,
+    status,
+    progress,
+    created_at,
+    updated_at
+FROM music_jobs
+WHERE status = 'processing'
+AND updated_at < now() - INTERVAL '5 minutes';
+
+ SELECT
+    public_id,
+    status,
+    progress,
+    error_msg,
+    created_at,
+    updated_at
+FROM music_jobs
+WHERE error_msg IS NOT NULL
+AND updated_at < now() - INTERVAL '5 minutes' limit 5;
+
+-- complete records
+SELECT
+    public_id,
+    status,
+    progress,
+    created_at,
+    updated_at
+FROM music_jobs
+WHERE status = 'done';
+
+--index scan
+EXPLAIN ANALYZE
+SELECT id, result->>'trimmed_path' AS Trimming
+FROM   music_jobs
+WHERE  created_at > now() - INTERVAL '1 hour'
+;
+
+-- Bitmap 
+EXPLAIN ANALYZE
+SELECT public_id, status, progress, updated_at, payload->>'track_name' AS name
+FROM   music_jobs
+WHERE  payload @> '{"track_name":"kriole kulcha"}'::jsonb
+ORDER  BY updated_at DESC;
+
+-- Bitmap Heap
+EXPLAIN ANALYZE
+SELECT id, result->>'converted_path' AS Converted
+FROM   music_jobs
+WHERE  result @> '{"converted_path": "Convert Complete"}'::jsonb;
